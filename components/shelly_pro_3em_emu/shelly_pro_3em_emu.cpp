@@ -26,8 +26,8 @@ namespace esphome::shelly_pro_3em_emu {
 static_assert(sizeof(ProMqttSettings) == 424, "Keep the v1 MQTT preference layout compatible");
 static constexpr uint32_t SETTINGS_MAGIC = 0x50523345;
 static constexpr uint32_t CRASH_MARKER_MAGIC = 0x43523345;
-static constexpr const char *FW_ID = "20261222/1.2.0-beta.1-emu";
-static constexpr const char *FW_VERSION = "1.2.0-beta.1-emu";
+static constexpr const char *FW_ID = "20261222/1.2.0-emu";
+static constexpr const char *FW_VERSION = "1.2.0-emu";
 static const char *const TAG = "shelly_pro_3em_emu";
 
 struct CrashMarker {

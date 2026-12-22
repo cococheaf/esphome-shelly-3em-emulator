@@ -5,7 +5,7 @@ Die Weboberfläche läuft auf dem ESP32-WROOM-32 DevKit selbst. Sie wird beim Ko
 ## Bestehendes Gerät aktualisieren
 
 1. Im **ESPHome Device Builder** die eigene YAML sichern. Gerätename, WLAN, feste Adresse, API-Schlüssel, OTA-Zugang und Zuordnung der eigenen Messwerte beibehalten. Die bisherige Komponenten-Version notieren. Bei einem Verweis auf `@main` für die Sicherung den passenden alten Tag einsetzen.
-2. Für die Beta unter `external_components` die Quelle `github://cococheaf/esphome-shelly-3em-emulator@v1.2.0-beta.1` verwenden. Bei festem Tag passt `refresh: never`. Unter `mqtt:` die Einstellung `topic_prefix: null` aus dem Beispiel übernehmen. Der vom Pairing gespeicherte Shelly-Präfix bleibt erhalten.
+2. Unter `substitutions` den Wert von `component_source` auf `github://cococheaf/esphome-shelly-3em-emulator@v1.2.0` setzen. Steht die Quelle direkt unter `external_components`, dort stattdessen `source` anpassen. Bei festem Tag passt `refresh: never`. Unter `mqtt:` die Einstellung `topic_prefix: null` aus dem Beispiel übernehmen. Der vom Pairing gespeicherte Shelly-Präfix bleibt erhalten.
 3. Optional den Frequenzsensor in Hz und `frequency: grid_frequency` sowie die Taste **Shelly Pairing beenden** aus dem [Beispiel](shelly-pro-3em-esp32.yaml) ergänzen. Das Vorzeichen des bereits invertierten Gesamtwerts nicht nochmals drehen.
 4. **Validieren → Installieren → Drahtlos**. Beim Neustart pausiert die Datenübertragung kurz. **Kein Reset, kein neues Pairing.** Nach dem Start die Seite des ESP neu laden und die Angaben unter *Kontrolle* vergleichen.
 

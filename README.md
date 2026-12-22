@@ -2,7 +2,7 @@
 
 An **ESP32-WROOM-32 DevKit** running ESPHome, using Home Assistant meter states as the source for a Shelly Pro 3EM Gen2-compatible RPC and MQTT interface. Designed for SunEnergyXT. This is not Shelly firmware, a physical meter, or a billing or safety device.
 
-**v1.2.0-beta.1** · [Installation und Updates auf Deutsch](FLASHEN.md) · [ESPHome configuration](shelly-pro-3em-esp32.yaml)
+**[v1.2.0](https://github.com/cococheaf/esphome-shelly-3em-emulator/releases/tag/v1.2.0)** · [Installation und Updates auf Deutsch](FLASHEN.md) · [ESPHome configuration](shelly-pro-3em-esp32.yaml)
 
 ## Install or upgrade
 

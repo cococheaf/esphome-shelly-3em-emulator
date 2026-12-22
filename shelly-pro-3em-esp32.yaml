@@ -1,7 +1,7 @@
 substitutions:
   # For OTA keep your existing node name and private Wi-Fi settings.
   device_name: shellypro3ememu
-  component_source: github://cococheaf/esphome-shelly-3em-emulator@v1.2.0-beta.1
+  component_source: github://cococheaf/esphome-shelly-3em-emulator@v1.2.0
   meter_publish_interval: 1s
 
 esphome:

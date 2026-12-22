@@ -9,7 +9,7 @@ function example() {
     power_age_s:2, voltage_age_s:2, current_age_s:4, pf_age_s:2, import_age_s:25, export_age_s:18
   });
   const status = {
-    model:'Shelly Pro 3EM Gen2', id:'shellypro3em-demo', firmware:'1.2.0-beta.1-emu',boot_id:42,
+    model:'Shelly Pro 3EM Gen2', id:'shellypro3em-demo', firmware:'1.2.0-emu',boot_id:42,
     ha_connected:true,measurements_ready:true,measurement_stale:false,stale_after_s:300,
     power:-1840,power_age_s:2,frequency_configured:true,frequency:50.01,frequency_age_s:4,
     import_wh:9248312,export_wh:12607512,import_age_s:25,export_age_s:18,
