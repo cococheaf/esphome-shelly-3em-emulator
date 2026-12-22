@@ -1,3 +1,6 @@
+import gzip
+from pathlib import Path
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import mqtt, sensor, time
@@ -22,6 +25,8 @@ CONF_PUBLISH_INTERVAL = "publish_interval"
 CONF_TIME_ID = "time_id"
 CONF_ACTION_KEY = "action_key"
 CONF_STALE_AFTER = "stale_after"
+CONF_FREQUENCY = "frequency"
+CONF_PAUSE_ON_STALE = "pause_on_stale"
 
 emu_ns = cg.esphome_ns.namespace("shelly_pro_3em_emu")
 ShellyPro3EMEmu = emu_ns.class_("ShellyPro3EMEmu", cg.Component)
@@ -42,6 +47,8 @@ CONFIG_SCHEMA = cv.Schema(
         cv.GenerateID(): cv.declare_id(ShellyPro3EMEmu),
         cv.GenerateID(CONF_MQTT_ID): cv.use_id(mqtt.MQTTClientComponent),
         cv.Required(CONF_TOTAL_POWER): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_FREQUENCY): cv.use_id(sensor.Sensor),
+        cv.Optional(CONF_PAUSE_ON_STALE, default=False): cv.boolean,
         cv.Required(CONF_IMPORT_ENERGY): cv.use_id(sensor.Sensor),
         cv.Required(CONF_EXPORT_ENERGY): cv.use_id(sensor.Sensor),
         cv.Required(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
@@ -66,7 +73,14 @@ async def to_code(config):
     broker = await cg.get_variable(config[CONF_MQTT_ID])
     var = cg.new_Pvariable(config[CONF_ID], broker)
     await cg.register_component(var, config)
+    # Serve immutable gzip bytes from flash. The ESP32 never compresses or expands the page.
+    page = gzip.compress(Path(__file__).with_name("web_ui.html").read_bytes(), mtime=0)
+    asset = cg.shared_progmem_array("shelly_emu_html_gz", cg.uint8, list(page))
+    cg.add(var.set_web_ui(asset, len(page)))
     cg.add(var.set_total_power(await cg.get_variable(config[CONF_TOTAL_POWER])))
+    if CONF_FREQUENCY in config:
+        cg.add(var.set_frequency(await cg.get_variable(config[CONF_FREQUENCY])))
+    cg.add(var.set_pause_on_stale(config[CONF_PAUSE_ON_STALE]))
     cg.add(var.set_import_energy(await cg.get_variable(config[CONF_IMPORT_ENERGY])))
     cg.add(var.set_export_energy(await cg.get_variable(config[CONF_EXPORT_ENERGY])))
     cg.add(var.set_publish_interval(config[CONF_PUBLISH_INTERVAL].total_milliseconds))

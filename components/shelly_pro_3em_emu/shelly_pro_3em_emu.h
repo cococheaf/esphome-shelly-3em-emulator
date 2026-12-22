@@ -14,6 +14,10 @@
 #include "esphome/components/time/real_time_clock.h"
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
+#include "esphome/core/helpers.h"
+#include "meter.h"
+#include "control.h"
+#include "mqtt_trace.h"
 
 namespace esphome::shelly_pro_3em_emu {
 
@@ -33,6 +37,12 @@ class ShellyPro3EMEmu : public Component {
  public:
   explicit ShellyPro3EMEmu(mqtt::MQTTClientComponent *broker) : broker_(broker) {}
 
+  void set_web_ui(const uint8_t *page, size_t size) {
+    page_ = page;
+    page_size_ = size;
+  }
+  void set_frequency(sensor::Sensor *sensor) { frequency_ = sensor; }
+  void set_pause_on_stale(bool enable) { pause_on_stale_ = enable; }
   void set_total_power(sensor::Sensor *value) { total_power_ = value; }
   void set_import_energy(sensor::Sensor *value) { import_energy_ = value; }
   void set_export_energy(sensor::Sensor *value) { export_energy_ = value; }
@@ -50,8 +60,9 @@ class ShellyPro3EMEmu : public Component {
   void setup() override;
   void loop() override;
   void start_pairing();
+  void stop_pairing();
   void press_factory_reset_button();
-  bool pairing_active() const { return pairing_active_; }
+  bool pairing_active() const { return pairing_remaining_ms_() > 0; }
   float get_setup_priority() const override { return setup_priority::AFTER_CONNECTION; }
 
  protected:
@@ -64,20 +75,22 @@ class ShellyPro3EMEmu : public Component {
     sensor::Sensor *export_energy{nullptr};
   };
 
-  static bool valid_(sensor::Sensor *sensor);
-  uint32_t sample_age_ms_(sensor::Sensor *sensor) const;
-  bool sample_stale_(sensor::Sensor *sensor) const;
-  void watch_sensor_(sensor::Sensor *sensor, size_t index);
+  MeterSnapshot snapshot_() const;
+  void update_meter_();
+  void watch_sensor_(sensor::Sensor *sensor, Sample &sample);
+  void record_mqtt_(Route route, bool accepted, size_t length, const char *method = nullptr,
+                    JsonObjectConst data = {}, int error = 0);
+  esp_err_t send_mqtt_(httpd_req_t *request) const;
+  esp_err_t send_history_(httpd_req_t *request) const;
+  uint32_t pairing_remaining_ms_() const { return pairing_.remaining(millis()); }
   bool authorize_action_(httpd_req_t *request) const;
-  static float value_(sensor::Sensor *sensor);
   static void copy_(char *target, size_t size, const String &value);
   String mac_() const;
   String id_() const;
   String prefix_() const;
-  bool source_ready_() const;
   void device_info_(JsonObject out) const;
-  void em_status_(JsonObject out) const;
-  void emdata_status_(JsonObject out) const;
+  void em_status_(JsonObject out, const MeterSnapshot &meter) const;
+  void emdata_status_(JsonObject out, const MeterSnapshot &meter) const;
   void mqtt_config_(JsonObject out) const;
   void mqtt_status_(JsonObject out) const;
   void sys_config_(JsonObject out) const;
@@ -94,7 +107,8 @@ class ShellyPro3EMEmu : public Component {
   void publish_announce_(bool broadcast);
   void publish_full_status_();
   int mqtt_set_config_(JsonVariantConst config, JsonObject out);
-  int dispatch_(const String &method, JsonVariantConst params, JsonObject out);
+  int dispatch_(const String &method, JsonVariantConst params, JsonObject out, bool local);
+  void commit_config_();
   String rpc_frame_(JsonVariantConst frame, bool track_http = true);
   String rpc_direct_(const String &method, JsonVariantConst params);
   static esp_err_t get_handler_(httpd_req_t *request);
@@ -105,10 +119,15 @@ class ShellyPro3EMEmu : public Component {
   esp_err_t handle_post_(httpd_req_t *request);
   esp_err_t handle_websocket_(httpd_req_t *request);
   static esp_err_t send_json_(httpd_req_t *request, const String &body);
-  void publish_status_();
-  void publish_notification_(const char *component);
+  void publish_status_(const MeterSnapshot &meter);
+  void publish_notification_(const char *component, const MeterSnapshot &meter);
+  void note_power_queue_(bool queued);
 
   mqtt::MQTTClientComponent *broker_;
+  const uint8_t *page_{nullptr};
+  size_t page_size_{0};
+  sensor::Sensor *frequency_{nullptr};
+  bool pause_on_stale_{false};
   time::RealTimeClock *clock_{nullptr};
   httpd_handle_t server_{nullptr};
   esp_netif_t *ap_netif_{nullptr};
@@ -116,35 +135,49 @@ class ShellyPro3EMEmu : public Component {
   sensor::Sensor *import_energy_{nullptr};
   sensor::Sensor *export_energy_{nullptr};
   std::array<Phase, 3> phases_{};
+  mutable Mutex config_lock_;
   ProMqttSettings settings_{};
+  ProMqttSettings proposed_{};
+  enum class Commit { IDLE, WAITING, DONE, FAILED };
+  Commit commit_{Commit::IDLE};
   ESPPreferenceObject preference_;
   std::array<std::string, 3> subscribed_topics_{};
   uint32_t last_publish_{0};
+  uint32_t last_clock_check_{0};
   uint32_t last_energy_notification_{0};
   uint32_t publish_interval_ms_{1000};
   uint32_t stale_after_ms_{300000};
   std::string action_key_;
-  std::array<sensor::Sensor *, 21> watched_sensors_{};
-  std::array<std::atomic<uint32_t>, 21> sample_received_ms_{};
-  uint32_t status_publish_successes_{0};
-  uint32_t status_publish_failures_{0};
-  uint32_t last_status_publish_uptime_s_{0};
-  uint32_t announce_publish_successes_{0};
-  uint32_t notification_publish_successes_{0};
-  uint32_t notification_publish_failures_{0};
+  mutable Mutex trace_lock_;
+  MqttTrace trace_{};
+  mutable Mutex meter_lock_;
+  MeterSnapshot meter_{};
+  PowerHistory history_{};
+  uint32_t boot_id_{0};
+  std::atomic<bool> clock_valid_{false};
+  std::atomic<bool> mqtt_online_{false};
+  std::atomic<uint32_t> broker_connections_{0};
+  std::atomic<uint32_t> status_publish_successes_{0};
+  std::atomic<uint32_t> status_publish_failures_{0};
+  std::atomic<uint32_t> last_status_publish_uptime_s_{0};
+  std::atomic<uint32_t> last_power_queue_s_{0};
+  std::atomic<bool> power_queued_{false};
+  std::atomic<bool> power_queue_failed_{false};
+  std::atomic<uint32_t> announce_publish_successes_{0};
+  std::atomic<uint32_t> notification_publish_successes_{0};
+  std::atomic<uint32_t> notification_publish_failures_{0};
   std::atomic<uint32_t> mqtt_rpc_received_{0};
   std::atomic<uint32_t> mqtt_control_received_{0};
   bool was_connected_{false};
   bool initial_broker_apply_pending_{false};
-  std::atomic<bool> pairing_active_{false};
+  PairingWindow pairing_{};
   std::atomic<bool> factory_reset_pending_{false};
   std::atomic<uint32_t> reboot_after_{0};
   std::atomic<uint32_t> mqtt_apply_after_{0};
   uint32_t factory_reset_arm_deadline_{0};
-  bool pairing_ap_started_{false};
-  std::atomic<uint32_t> pairing_deadline_{0};
+  std::atomic<bool> pairing_ap_started_{false};
+  bool ap_mode_enabled_{false};
   std::atomic<uint32_t> last_ap_check_{0};
-  std::atomic<uint32_t> pairing_stop_after_{0};
   struct DiagnosticEntry {
     char path[48]{};
     char method[48]{};

@@ -1,0 +1,905 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101211">
+<title>Shelly Pro 3EM Emulator</title>
+<style>
+:root{
+  color-scheme:dark;--base:#101211;--surface:#191c1b;--raised:#252927;--border:#303632;--rule:#303632;
+  --text:#f6f8f6;--muted:#a3afa9;--quiet:#91a098;--in:#ffbc69;--out:#67e4b7;--danger:#ff968a;--on:#082c21;
+  --wash:#183c30;--caution:#3d301d;--alert:#432923;--shade:#06090899;
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;letter-spacing:0;background:var(--base);color:var(--text)
+}
+:root.light{
+  color-scheme:light;--base:#f3f5f4;--surface:#fff;--raised:#e8eeea;--border:#d9e0db;--rule:#dde4df;
+  --text:#172520;--muted:#53655e;--quiet:#596a63;--in:#a65200;--out:#007855;--danger:#ae3628;--on:#fff;
+  --wash:#ddf6ea;--caution:#fff0d9;--alert:#ffede9
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,dl,dd{margin:0}
+body{min-width:280px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:transparent;padding:0;cursor:pointer;min-height:44px;min-width:44px;touch-action:manipulation}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,canvas:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--out);outline-offset:3px}
+button,input,dialog{border-radius:7px}
+[hidden]{display:none!important}
+svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.symbols{position:absolute;height:0;width:0;overflow:hidden}
+.wrap{width:min(1180px,94%);margin-inline:auto}
+.row,nav,.brand,.status,.btn,.brand-icon,header .wrap,.flow,.metric,.tabs,footer,.legend,.number,.labels,.segment{display:flex;align-items:center}
+.row,footer,.metric,header .wrap{justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--border)}
+header .wrap{min-height:74px}
+.brand{gap:11px}
+.brand-icon{width:37px;height:37px;justify-content:center;border-radius:8px;color:var(--on);background:var(--out)}
+.brand-icon svg{width:24px;height:24px;stroke-width:2.2}
+.brand h1{font-size:17px;font-weight:650;line-height:1.25}
+.brand small{display:block;font-size:12px;font-weight:500;color:var(--muted)}
+nav{align-self:stretch;gap:24px}
+nav button,.btn,.tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:550}
+nav button{align-self:stretch;border-radius:0;color:var(--muted);border-bottom:2px solid transparent;padding:2px 6px 0}
+nav button[aria-current]{color:var(--out);border-color:currentColor}
+nav svg,.btn svg{width:18px;height:18px}
+.sync{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:13px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--quiet);flex:none}
+.ok{color:var(--out)}.warn,.aged{color:var(--in)!important}.bad{color:var(--danger)!important}
+.dot.ok,.dot.warn,.dot.bad{background:currentColor}
+.dot.ok{box-shadow:0 0 0 4px var(--wash)}
+#theme{margin-left:8px;display:grid;place-items:center}
+.light .sun,:root:not(.light) .moon{display:none}
+main{padding-top:26px}
+h2{font-size:18px;font-weight:620}h3{font-size:16px;font-weight:620}
+small,.small,.muted,dt{font-weight:450;color:var(--muted)}
+.small,dt{font-size:13px}small{font-size:12px}
+.notice{font-size:14px;color:var(--in);background:var(--caution);border-radius:6px;padding:12px 16px;margin-bottom:16px;display:flex;gap:10px;align-items:center}
+.notice.error{color:var(--danger);background:var(--alert)}
+.notice.pair{color:var(--out);background:var(--wash);overflow-wrap:anywhere}
+.notice button{font-weight:650;margin-left:auto;white-space:nowrap;min-height:36px}
+.overview{display:grid;grid-template-columns:minmax(285px,32%) minmax(0,1fr);align-items:stretch;gap:32px}
+.summary{display:flex;flex-direction:column;justify-content:space-between;padding:4px 30px 4px 0;border-right:1px solid var(--border);min-width:0}
+.number{gap:10px;line-height:1.11;margin:12px 0 5px;align-items:baseline;white-space:nowrap}
+#total-power{font-size:62px;font-weight:620}
+#total-power-unit{font-size:25px;font-weight:500;color:var(--muted)}
+.direction{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;min-height:24px}
+.direction svg{width:18px;height:18px;stroke-width:2.6}
+[data-side="in"]{color:var(--in)}[data-side="out"]{color:var(--out)}
+.flow{gap:12px;margin:17px 0 21px;color:var(--quiet)}
+.flow[data-side="in"]{color:var(--in)}.flow[data-side="out"]{color:var(--out)}
+.flow svg{width:25px;height:25px}
+.rail{flex:1;background:var(--border);height:3px;position:relative;overflow:hidden;border-radius:4px}
+.rail::after{content:"";position:absolute;inset:0 -32px;background:repeating-linear-gradient(90deg,currentColor 0 14px,transparent 14px 32px);animation:move 1.15s linear infinite}
+.flow[data-side="out"] .rail::after{animation-direction:reverse}
+.flow[data-side=""] .rail::after{display:none}
+@keyframes move{to{transform:translateX(32px)}}
+@media(prefers-reduced-motion:reduce){.rail::after{animation:none}}
+.totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-top:16px;border-top:1px solid var(--border)}
+.totals dt,.legend,.labels{display:flex;align-items:center;gap:5px}
+.totals svg{width:16px;height:16px}
+.totals dd{font-size:18px;font-weight:580;margin-top:3px;overflow-wrap:anywhere}
+.totals small{font-size:12px}
+.chart{min-width:0;display:flex;flex-direction:column;gap:8px}
+.tabs{gap:2px;border-radius:7px;background:var(--surface);padding:3px;border:1px solid var(--border)}
+.tabs button{font-size:12px;min-height:34px;padding:0 11px;color:var(--muted);border-radius:5px;min-width:48px}
+.tabs button[aria-pressed=true]{background:var(--raised);color:var(--text);box-shadow:0 1px 3px #0001}
+.plot{position:relative;flex:1;min-height:187px}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y}
+#tip,#empty{position:absolute;pointer-events:none;color:var(--text);background:var(--raised);font-size:13px;padding:7px 10px;border-radius:6px;max-width:90%}
+#empty{left:50%;top:46%;transform:translate(-50%,-50%);text-align:center;min-width:170px;color:var(--muted);background:var(--surface)}
+#tip{top:0;box-shadow:0 3px 14px #0003}
+.legend{font-size:12px;gap:16px;color:var(--muted)}
+.legend span,.status span{display:inline-flex;align-items:center;gap:7px}
+.swatch{width:15px;height:3px;border-radius:2px;background:currentColor}
+#range{margin-left:auto;text-align:right}
+.section-title{margin:24px 0 13px}
+.labels{font-size:14px;color:var(--muted);gap:7px}
+.labels svg{width:18px;height:18px}
+.phase-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.phase{border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:18px 20px}
+.phase h3{display:flex;align-items:center;gap:8px;font-size:14px}
+.phase .number{font-size:27px;font-weight:600;margin:0;gap:6px}
+.phase .number small{font-size:15px}
+.phase .number svg{width:19px;height:19px}
+.balance{position:relative;margin:19px 0;height:5px;background:var(--rule);border-radius:3px}
+.balance::before{content:"";position:absolute;top:-3px;bottom:-3px;left:50%;width:1px;background:var(--quiet);z-index:1}
+.balance span{position:absolute;top:0;height:100%;background:currentColor;border-radius:3px}
+.phase dl{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px 6px}
+.phase dt{font-size:12px}
+.phase dd{margin-top:4px;font-size:15px;font-weight:550;white-space:nowrap}
+.phase dl div:nth-child(2){text-align:center}
+.phase dl div:nth-child(3){text-align:right}
+.phase .energy{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);grid-template-columns:1fr 1fr}
+.energy dd{white-space:normal;overflow-wrap:anywhere}
+.phase .energy div:nth-child(2){text-align:right}
+.phasefoot{min-height:46px;color:var(--muted);font-size:13px}
+.phasefoot button{font-size:13px;color:var(--text);display:flex;gap:7px;align-items:center;text-align:right}
+.phasefoot button svg{width:16px}
+.status{margin-top:6px;border-block:1px solid var(--border);padding:18px 0;gap:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.status>div{display:flex;gap:12px;align-items:center;min-width:0}
+.status svg{color:var(--muted);width:22px;height:22px}
+.status span{font-size:13px;font-weight:600}
+.status small{display:block;margin-top:2px;font-size:13px;overflow-wrap:anywhere}
+.status .dot{width:6px;height:6px;box-shadow:none}
+footer{padding:17px 0;font-size:12px;color:var(--quiet);flex-wrap:wrap;overflow-wrap:anywhere}
+footer span{min-width:0}
+.page{max-width:970px;margin:0 auto 20px}
+.page>h2,.page>.row h2{font-size:23px}
+.page>h3{margin:25px 0 5px}
+.page>dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:14px 0;border-block:1px solid var(--border)}
+.page dd{font-size:15px;font-weight:550;margin-top:3px;overflow-wrap:anywhere}
+.page p{color:var(--muted);font-size:14px;line-height:1.55}
+.page>.row+p,.page>dl+p{margin-top:12px}
+.metric{padding:21px 0;border-bottom:1px solid var(--border);gap:20px}
+.metric h3{margin-bottom:5px}
+.metric p{max-width:60ch;overflow-wrap:anywhere}
+.btn{color:var(--text);border:1px solid var(--border);padding:0 15px;background:var(--surface);flex-shrink:0}
+.btn.primary{background:var(--out);border-color:transparent;color:var(--on)}
+.btn.destructive{color:var(--danger)}
+.btn.secondary{background:transparent}
+.btn.danger{background:var(--alert);color:var(--danger);border-color:var(--danger)}
+@media(hover:hover){button:hover:not(:disabled,:active){background-color:var(--raised)}.btn.primary:hover:not(:disabled,:active){background-color:var(--out);filter:brightness(.92)}}
+dialog{background:var(--surface);color:var(--text);width:min(410px,94%);padding:22px;border:1px solid var(--border);box-shadow:0 22px 60px #0005}
+dialog::backdrop{background:var(--shade);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+dialog p{margin:10px 0;font-size:14px;color:var(--muted)}
+dialog label{display:block;font-size:14px;margin:17px 0 5px;font-weight:600}
+input,textarea{width:100%;padding:11px 12px;border:1px solid var(--border);background:var(--base);font-size:16px}
+textarea{margin-top:10px;min-height:180px;font:13px/1.5 monospace}
+dialog .row{justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+dialog small{display:block;margin-top:7px;overflow-wrap:anywhere}
+#key-error{min-height:20px}
+code{font:13px ui-monospace,monospace;color:var(--text)}
+@media(min-width:1200px){
+  main{padding-top:38px}.overview{gap:40px}.summary{padding-right:40px}.plot{min-height:224px}
+  .section-title{margin:34px 0 16px}.phase{padding:21px 24px}.phase dd{font-size:16px}
+  .balance{margin-block:23px}.status{margin-top:13px;padding:21px 0}
+}
+@media(max-width:980px){
+  .overview{gap:21px}.summary{padding-right:20px}.phase-grid{gap:11px}.phase{padding:15px}
+  .phase dd{font-size:14px}.phase dt{font-size:11px}
+  nav{gap:9px}.sync{gap:7px}#theme{margin-left:0}
+  .status{gap:10px}.status>div{gap:8px}.status small{font-size:12px}
+  .phase .number{font-size:24px;gap:4px}.phase .number svg{width:16px}.phase .row{gap:6px}
+  .tabs button{padding-inline:7px}.totals dd{font-size:17px}
+}
+@media(max-width:850px){
+  .overview{grid-template-columns:minmax(262px,32%) minmax(0,1fr)}
+  .sync time{display:none}.phase{padding:14px 12px}.phase h3{font-size:13px}
+  .phase dl{display:flex;flex-direction:column;gap:9px}.phase dl div{display:flex;justify-content:space-between;align-items:baseline;gap:5px}
+  .phase dt{font-size:13px}.phase dd{margin:0;text-align:right}
+  .status{grid-template-columns:1fr 1fr;gap:18px}.status>div{gap:13px}.status small{font-size:13px}
+  .status span{font-size:14px}.legend{gap:10px}#total-power{font-size:53px}
+  .page>dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:740px){
+  .wrap{width:92%}header .wrap{flex-wrap:wrap;gap:6px;padding-top:10px}
+  nav{order:3;justify-content:space-between;width:100%;gap:0}
+  nav button{min-height:45px;padding-inline:5px;font-size:13px;gap:6px}
+  .brand h1{font-size:16px}.brand{gap:8px}.brand-icon{width:34px;height:34px}
+  .overview{grid-template-columns:1fr;gap:22px}
+  main{padding-top:19px}.summary{padding:0;border-right:0}
+  #total-power{font-size:52px}.number{margin-top:8px}.flow{margin-block:12px 16px}
+  .totals{padding-top:11px}.totals dd{font-size:18px}
+  .plot{min-height:152px}.legend{font-size:11px}.swatch{width:12px}
+  .section-title{margin:22px 0 9px}h2{font-size:16px}
+  .chart>.row{gap:6px;flex-wrap:wrap}.tabs button{font-size:12px;min-width:42px}
+  .phase-grid{grid-template-columns:1fr;gap:10px}
+  .phase{padding:14px 16px}.phase h3{font-size:14px}.phase .number{font-size:22px}
+  .balance{margin:14px 0}.phase dl{display:grid;gap:7px}
+  .phase dl div{display:block}.phase dt{font-size:12px}.phase dd{margin-top:3px;text-align:inherit}
+  .phasefoot,.phasefoot button{font-size:12px}.phasefoot{gap:5px}
+  .status{gap:15px 9px}.status>div{gap:7px}.status span,.status small{font-size:12px}
+  .status svg{width:18px}.page h2,.page>.row h2{font-size:20px}
+  .metric{align-items:flex-start;flex-direction:column;gap:12px}
+  .metric .btn{width:100%}.page dd{font-size:14px}.page dt{font-size:12px}
+  .notice{font-size:13px;padding:10px;gap:7px;flex-wrap:wrap}.notice span{flex:1}
+  footer{gap:5px}
+}
+@media(max-width:370px){
+  .brand h1{font-size:14px}.sync{font-size:12px}nav button{font-size:12px}nav button svg,.status svg{display:none}
+  .phase dl{display:flex}.phase dl div{display:flex}.phase dd{text-align:right}
+  .legend{flex-wrap:wrap}#range{margin:0}.phasefoot{flex-wrap:wrap}
+  .page>.row{flex-wrap:wrap}.page>dl{grid-template-columns:1fr}.btn{padding:0 11px}.small{font-size:12px}
+}
+@media(min-width:851px) and (max-height:760px){
+  header .wrap{min-height:62px}main{padding-top:18px}.plot{min-height:158px}
+  .flow{margin-block:12px}.section-title{margin:18px 0 10px}.totals{padding-top:10px}
+  .phase{padding:14px 16px}.balance{margin:15px 0}.status{margin-top:0;padding:13px 0}footer{padding:12px 0}
+}
+@media(min-width:851px) and (min-height:761px) and (max-width:1199px){
+  .plot{min-height:clamp(182px,calc(100vh - 602px),285px)}
+  .phase{padding-block:19px}.status{padding-block:21px}
+}
+@media(min-width:741px) and (max-width:850px) and (min-height:940px){
+  .plot{min-height:clamp(215px,calc(100vh - 785px),335px)}
+  .phase{padding:21px 16px}.phase dl{gap:15px}
+  .phase dd{font-size:16px}.phase h3,.phase dt{font-size:14px}
+  .status{padding-block:23px;gap:23px}.status span,.status small{font-size:14px}
+  .section-title{margin:31px 0 15px}
+}
+.trace-head{margin:23px 0 8px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.trace-head h3{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.trace-head .btn{font-size:13px;font-weight:550;padding:0 12px}
+#traffic{border-top:1px solid var(--border)}
+#traffic details{border-bottom:1px solid var(--border)}
+#traffic summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:74px 65px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 18px;font-size:13px;gap:10px;align-items:center;min-height:44px;padding:6px 4px;overflow-wrap:anywhere}
+#traffic summary::-webkit-details-marker{display:none}
+#traffic summary::after{content:"+";text-align:center;color:var(--muted);font-size:17px}
+#traffic details[open] summary::after{content:"−"}
+#traffic summary time,#traffic summary code{color:var(--muted);font-size:12px}
+#traffic summary strong{font-weight:550}
+#traffic summary span{text-align:right}
+#traffic pre{padding:14px 16px;font-size:12px;line-height:1.55;border-radius:6px;background:var(--base);white-space:pre-wrap;overflow-wrap:anywhere}
+#traffic details[open],#traffic summary:hover{background:var(--surface)}
+#traffic details div{padding:0 12px 4px}
+#traffic-empty{padding:12px 0;border-bottom:1px solid var(--border)}
+#traffic-caption{font-size:12px;margin:9px 0 20px}
+@media(max-width:740px){
+  #traffic summary{grid-template-columns:61px 48px minmax(0,1fr) 16px;gap:4px 8px;padding:9px 0;font-size:12px}
+  #traffic summary time{font-size:11px}
+  #traffic summary code{grid-row:2;grid-column:1/3;font-size:11px}
+  #traffic summary span{grid-row:2;grid-column:3;text-align:left}
+  #traffic summary::after{grid-column:4;grid-row:1/3}
+  .trace-head h3{gap:4px 8px}.trace-head .btn{font-size:12px}
+}
+</style>
+</head>
+<body>
+<!-- Lucide icons
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+The MIT License (for icons derived from Feather)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="icon-Zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+<symbol id="icon-LayoutDashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+<symbol id="icon-Activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+<symbol id="icon-Settings2" viewBox="0 0 24 24"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+<symbol id="icon-Sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="icon-Moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+<symbol id="icon-UtilityPole" viewBox="0 0 24 24"><path d="M12 2v20"/><path d="M2 5h20"/><path d="M3 3v2"/><path d="M7 3v2"/><path d="M17 3v2"/><path d="M21 3v2"/><path d="m19 5-7 7-7-7"/></symbol>
+<symbol id="icon-House" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="icon-ArrowDownLeft" viewBox="0 0 24 24"><path d="M17 7 7 17"/><path d="M17 17H7V7"/></symbol>
+<symbol id="icon-ArrowUpRight" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+<symbol id="icon-Wifi" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></symbol>
+<symbol id="icon-RadioTower" viewBox="0 0 24 24"><path d="M4.9 16.1C1 12.2 1 5.8 4.9 1.9"/><path d="M7.8 4.7a6.14 6.14 0 0 0-.8 7.5"/><circle cx="12" cy="9" r="2"/><path d="M16.2 4.8c2 2 2.26 5.11.8 7.47"/><path d="M19.1 1.9a9.96 9.96 0 0 1 0 14.1"/><path d="M9.5 18h5"/><path d="m8 22 4-11 4 11"/></symbol>
+<symbol id="icon-Power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></symbol>
+<symbol id="icon-RotateCcw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="icon-Copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="icon-CircleAlert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+<symbol id="icon-ArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="icon-Server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></symbol>
+<symbol id="icon-Gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+<symbol id="icon-Pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+<symbol id="icon-Play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+</svg>
+<header>
+  <div class="wrap">
+    <div class="brand"><div class="brand-icon"><svg aria-hidden="true"><use href="#icon-Zap"></use></svg></div><h1>Shelly Pro 3EM<small>ESPHome Emulator</small></h1></div>
+    <nav aria-label="Ansichten">
+      <button data-page="overview" aria-current="page"><svg aria-hidden="true"><use href="#icon-LayoutDashboard"></use></svg> Übersicht</button>
+      <button data-page="diagnostics"><svg aria-hidden="true"><use href="#icon-Activity"></use></svg> Diagnose</button>
+      <button data-page="device"><svg aria-hidden="true"><use href="#icon-Settings2"></use></svg> Gerät</button>
+    </nav>
+    <div class="sync">
+      <i class="dot" id="sync-dot"></i><span id="sync-text" role="status">Verbinde</span><time id="updated"></time>
+      <button id="theme" title="Helles Design" aria-label="Helles Design"><span class="sun"><svg aria-hidden="true"><use href="#icon-Sun"></use></svg></span><span class="moon"><svg aria-hidden="true"><use href="#icon-Moon"></use></svg></span></button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="notice" id="notice" role="status" hidden><svg aria-hidden="true"><use href="#icon-CircleAlert"></use></svg> <span id="message"></span></div>
+  <div class="notice pair" id="pairing-bar" hidden><svg aria-hidden="true"><use href="#icon-RadioTower"></use></svg> <span id="pair-state"></span><button id="pair-link">Zum Gerät</button></div>
+  <section id="overview">
+    <div class="overview">
+      <section class="summary">
+        <div class="row"><h2>Netzleistung</h2><span class="small" id="source-age"></span></div>
+        <div class="number"><span id="total-power">--</span><span id="total-power-unit">W</span></div>
+        <div class="direction" id="direction"><span id="flow-icon" hidden><svg aria-hidden="true"><use href="#icon-ArrowRight"></use></svg></span><span id="flow-label">Warte auf Messwert</span></div>
+        <div class="flow" id="flow" data-side="" aria-hidden="true"><svg aria-hidden="true"><use href="#icon-UtilityPole"></use></svg><div class="rail"></div><svg aria-hidden="true"><use href="#icon-House"></use></svg></div>
+        <dl class="totals">
+          <div><dt><span data-side="in"><svg aria-hidden="true"><use href="#icon-ArrowDownLeft"></use></svg></span>Bezug</dt><dd><span id="import-energy">--</span> <small>kWh</small></dd></div>
+          <div><dt><span data-side="out"><svg aria-hidden="true"><use href="#icon-ArrowUpRight"></use></svg></span>Einspeisung</dt><dd><span id="export-energy">--</span> <small>kWh</small></dd></div>
+        </dl>
+      </section>
+      <section class="chart">
+        <div class="row">
+          <h2>Leistungsverlauf</h2>
+          <div class="tabs" role="group" aria-label="Zeitraum">
+            <button data-minutes="5" aria-pressed="false">5 Min.</button>
+            <button data-minutes="15" aria-pressed="false">15 Min.</button>
+            <button data-minutes="30" aria-pressed="true">30 Min.</button>
+          </div>
+        </div>
+        <div class="plot">
+          <canvas id="power-history" aria-label="Leistungsverlauf in Watt" role="img"></canvas>
+          <span id="empty">Warte auf Verlauf</span><span id="tip" hidden></span>
+        </div>
+        <div class="legend"><span><i class="swatch" data-side="in"></i>Bezug</span><span><i class="swatch" data-side="out"></i>Einspeisung</span><span id="range"></span></div>
+      </section>
+    </div>
+    <div class="row section-title"><h2>Phasen</h2><div class="labels"><svg aria-hidden="true"><use href="#icon-Activity"></use></svg> <span id="frequency">-- Hz</span></div></div>
+    <div class="phase-grid"></div>
+    <template id="phase">
+      <article class="phase">
+        <div class="row"><h3></h3><div class="number"><span class="p">--</span><small>W</small><span class="sign" hidden><svg aria-hidden="true"><use href="#icon-ArrowUpRight"></use></svg></span></div></div>
+        <div class="balance" aria-hidden="true"><span></span></div>
+        <dl>
+          <div><dt>Spannung</dt><dd class="v">--</dd></div>
+          <div><dt>Strom</dt><dd class="c">--</dd></div>
+          <div><dt>Faktor</dt><dd class="pf">--</dd></div>
+        </dl>
+        <dl class="energy" hidden>
+          <div><dt>Bezug</dt><dd class="import">--</dd></div>
+          <div><dt>Einspeisung</dt><dd class="export">--</dd></div>
+        </dl>
+      </article>
+    </template>
+    <div class="row phasefoot">
+      <span id="difference"></span>
+      <button id="energy" aria-expanded="false"><svg aria-hidden="true"><use href="#icon-Gauge"></use></svg> Zählerstände</button>
+    </div>
+    <section class="status" aria-label="Verbindungen">
+      <div><svg aria-hidden="true"><use href="#icon-House"></use></svg> <div><span>Home Assistant<i class="dot" id="ha-dot"></i></span><small id="ha-status">--</small></div></div>
+      <div><svg aria-hidden="true"><use href="#icon-Wifi"></use></svg> <div><span>WLAN<i class="dot" id="wifi-dot"></i></span><small id="wifi-status">--</small></div></div>
+      <div><svg aria-hidden="true"><use href="#icon-Server"></use></svg> <div><span>MQTT<i class="dot" id="mqtt-dot"></i></span><small id="mqtt-status">--</small></div></div>
+      <div><svg aria-hidden="true"><use href="#icon-RadioTower"></use></svg> <div><span>MQTT-Ausgabe<i class="dot" id="send-dot"></i></span><small id="send-status">--</small></div></div>
+    </section>
+  </section>
+  <section id="diagnostics" class="page" hidden>
+    <div class="row"><h2>Diagnose</h2><button class="btn" id="copy" disabled><svg aria-hidden="true"><use href="#icon-Copy"></use></svg> Bericht kopieren</button></div>
+    <p id="copy-note" role="status">Bericht ohne Gerätekennung, Netzwerkadressen oder Zugangsdaten.</p>
+    <textarea id="report" aria-label="Diagnosebericht" readonly hidden></textarea>
+    <div class="trace-head">
+      <h3>MQTT-Verkehr <small id="traffic-count"></small></h3>
+      <button class="btn" id="pause" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-Pause"></use></svg> <span>Pause</span></button>
+    </div>
+    <div id="traffic"></div>
+    <p id="traffic-empty">Warte auf MQTT-Nachrichten</p>
+    <p id="traffic-caption">Letzte 10 Nachrichten · RX empfangen · TX lokal eingereiht · ~ steht für das Gerätepräfix. Nur freigegebene Felder.</p>
+    <h3>Messwerte</h3>
+    <dl id="readings"></dl>
+    <p id="missing"></p>
+    <h3>MQTT</h3>
+    <dl id="queue"></dl>
+    <p>Gezählt werden lokal eingereihte Nachrichten. Der Emulator kann die Verarbeitung durch SunEnergyXT nicht bestätigen.</p>
+    <h3>System</h3>
+    <dl id="system"></dl>
+  </section>
+  <section id="device" class="page" hidden>
+    <h2>Gerät</h2>
+    <h3>Shelly Pro 3EM Emulator</h3>
+    <dl id="identity"></dl>
+    <div class="metric">
+      <div><h3>SunEnergyXT koppeln</h3><p id="pairing-status">Temporäres, offenes WLAN für die Einrichtung.</p></div>
+      <button class="btn primary" id="pairing-button" disabled><svg aria-hidden="true"><use href="#icon-RadioTower"></use></svg> <span>Pairing starten</span></button>
+    </div>
+    <div class="metric">
+      <div><h3>Emulator neu starten</h3><p>Die gespeicherte MQTT-Verbindung bleibt erhalten.</p></div>
+      <button class="btn" id="reboot-button" disabled><svg aria-hidden="true"><use href="#icon-Power"></use></svg> Neustarten</button>
+    </div>
+    <div class="metric">
+      <div><h3>MQTT zurücksetzen</h3><p>Löscht die Kopplung und startet das Pairing. WLAN und Home Assistant bleiben eingerichtet.</p></div>
+      <button class="btn destructive" id="reset-button" disabled><svg aria-hidden="true"><use href="#icon-RotateCcw"></use></svg> Zurücksetzen</button>
+    </div>
+    <p id="action-note" role="status"></p>
+  </section>
+</main>
+<footer class="wrap"><span id="firmware">ESP32</span><span id="uptime"></span></footer>
+<dialog id="access" aria-labelledby="action-title">
+  <form id="action-form" autocomplete="off">
+    <h2 id="action-title"></h2>
+    <p id="action-desc"></p>
+    <label for="key">Aktionsschlüssel</label>
+    <input id="key" type="password" maxlength="96" required autocomplete="off" spellcheck="false" autocapitalize="off">
+    <small>ESPHome → Secrets → <code>emulator_action_key</code></small>
+    <div id="confirm-block" hidden>
+      <label for="confirm">Zur Bestätigung RESET eingeben</label>
+      <input id="confirm" autocomplete="off" spellcheck="false" maxlength="5">
+    </div>
+    <small class="bad" role="alert" id="key-error"></small>
+    <div class="row"><button id="cancel" class="btn secondary" type="button">Abbrechen</button><button class="btn primary" id="submit" type="submit"></button></div>
+  </form>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const all = selector => [...document.querySelectorAll(selector)];
+const text = (id, value) => { if ($(id).textContent !== String(value)) $(id).textContent = value; };
+const valid = Number.isFinite;
+const fmt = [0,1,2,3].map(n => new Intl.NumberFormat('de-DE',{minimumFractionDigits:n,maximumFractionDigits:n}));
+const num = (n,k=0,unit='') => valid(n) ? fmt[k].format(n)+unit : '--';
+const kwh = n => valid(n) ? num(n/1000,1) : '--';
+const age = n => !valid(n) ? '--' : n<60 ? n+' s' : n<3600 ? Math.floor(n/60)+' min' : Math.floor(n/3600)+' h '+Math.floor(n/60)%60+' min';
+const time = t => new Date(t).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
+const arrow = (el,name) => {
+  el.hidden = !name;
+  if (name) el.querySelector('use').setAttribute('href','#icon-'+name);
+};
+const side = power => !valid(power)||power===0 ? '' : power>0 ? 'in' : 'out';
+let last=null, offline=true, busy=false, period=30, pending='', requestAction='', actionStarted=0;
+const phases = [1,2,3].map(n => {
+  const block = $('phase').content.firstElementChild.cloneNode(true);
+  block.querySelector('h3').textContent = 'Phase '+n;
+  document.querySelector('.phase-grid').append(block);
+  return block;
+});
+function showPage(name) {
+  all('nav button').forEach(button => {
+    const active=button.dataset.page===name;
+    $(button.dataset.page).hidden=!active;
+    if(active) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+  $('report').hidden=true;
+  if(name==='overview'){nextHistory=0;draw();schedule(0)}
+  if(name==='diagnostics')loadTraffic();
+  window.scrollTo(0,0);
+}
+all('nav button').forEach(button=>button.onclick=()=>showPage(button.dataset.page));
+$('pair-link').onclick=()=>showPage('device');
+$('energy').onclick=()=>{
+  const open=$('energy').getAttribute('aria-expanded')!=='true';
+  $('energy').setAttribute('aria-expanded',String(open));
+  all('.energy').forEach(block=>block.hidden=!open);
+};
+function theme(light) {
+  document.documentElement.classList.toggle('light',light);
+  const title=light?'Dunkles Design':'Helles Design';
+  $('theme').setAttribute('aria-label',title);
+  $('theme').title=title;
+  document.querySelector('meta[name="theme-color"]').content=light?'#f3f5f4':'#101211';
+}
+try {theme(localStorage.getItem('appearance')==='light')} catch {}
+$('theme').onclick=()=>{
+  const light=!document.documentElement.classList.contains('light');
+  theme(light);
+  try {localStorage.setItem('appearance',light?'light':'dark')} catch {}
+  draw();
+};
+
+// The device supplies signed 5-second samples, including gaps. Never bridge a missing point.
+const canvas=$('power-history');
+let trace=null, cursor=null;
+function draw() {
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(w<80||h<80)return;
+  const scale=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
+  const c=canvas.getContext('2d');
+  c.scale(scale,scale);
+  const styles=getComputedStyle(document.documentElement);
+  const color=key=>styles.getPropertyValue('--'+key).trim();
+  const step=trace?.step_s||5, count=Math.round(period*60/step);
+  const samples=(trace?.values||[]).slice(-count-1), real=samples.filter(valid);
+  const end=trace?.wall||Date.now(), start=end-period*60000;
+  const left=47,right=w-7,top=10,bottom=h-28;
+  const peak=Math.max(100,...real.map(Math.abs)),base=10**Math.floor(Math.log10(peak));
+  const bound=[1,1.5,2,2.5,3,4,5,6,8,10].find(f=>f*base>=peak)*base;
+  const middle=(top+bottom)/2;
+  const x=i=>right-(samples.length-1-i)/count*(right-left);
+  const y=p=>middle-(middle-top)*p/bound;
+  const label=p=>Math.abs(p)<1000?num(p,0,' W'):num(p/1000,p%1000?1:0,' kW');
+  const line=(x,y,x2,y2)=>{c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke()};
+  c.font='11px -apple-system, system-ui, sans-serif';c.textBaseline='middle';
+  c.fillStyle=color('quiet');c.lineWidth=1;
+  for(let i=-2;i<=2;i++){
+    const p=i*bound/2;
+    c.strokeStyle=color(i?'border':'quiet');c.setLineDash(i?[3,5]:[]);
+    line(left,y(p),right,y(p));
+    if(i===0||Math.abs(i)===2)c.fillText(label(p),0,y(p),left-5);
+  }
+  c.setLineDash([]);
+  const ticks=w<450?3:5;
+  for(let i=0;i<=ticks;i++){
+    c.textAlign=i===0?'left':i===ticks?'right':'center';
+    c.fillText(time(start+(end-start)*i/ticks),left+(right-left)*i/ticks,h-8);
+  }
+  $('empty').hidden=real.length>0;
+  if(!real.length)text('empty',offline?'Verlauf nicht erreichbar':'Noch keine Messpunkte');
+  text('range',real.length?label(Math.min(...real))+' bis '+label(Math.max(...real)):'');
+  if(!real.length){$('tip').hidden=true;return}
+  // Draw each half clipped at zero, even when two samples cross zero between grid lines.
+  for(const key of ['in','out']){
+    c.save();c.beginPath();c.rect(0,key==='in'?0:middle,w,key==='in'?middle:h-middle);c.clip();
+    const ink=color(key);
+    const fill=c.createLinearGradient(0,middle,0,key==='in'?top:bottom);
+    fill.addColorStop(0,ink+'0a');fill.addColorStop(1,ink+'50');
+    c.lineJoin='round';c.lineCap='round';c.strokeStyle=ink;c.lineWidth=2;
+    for(let i=0;i<samples.length;i++){
+      if(!valid(samples[i]))continue;
+      const first=i;
+      c.beginPath();c.moveTo(x(i),y(samples[i]));
+      while(valid(samples[i+1])){i++;c.lineTo(x(i),y(samples[i]))}
+      c.stroke();
+      if(first===i||i===samples.length-1){
+        c.fillStyle=ink;c.beginPath();c.arc(x(i),y(samples[i]),3.2,0,Math.PI*2);c.fill();
+        if(first===i)continue;
+        // Recreate the path for the fill after the final dot.
+        c.beginPath();for(let j=first;j<=i;j++)c.lineTo(x(j),y(samples[j]));
+      }
+      c.lineTo(x(i),middle);c.lineTo(x(first),middle);c.closePath();c.fillStyle=fill;c.fill();
+    }
+    c.restore();
+  }
+  $('tip').hidden=cursor===null;
+  if(cursor!==null){
+    const i=Math.max(0,Math.min(samples.length-1,samples.length-1-Math.round(count*(right-cursor)/(right-left))));
+    const p=samples[i], t=end-(samples.length-1-i)*step*1000;
+    c.strokeStyle=color('muted');c.lineWidth=1;line(x(i),top,x(i),bottom);
+    text('tip',new Date(t).toLocaleTimeString('de-AT')+' · '+(valid(p)?num(p,0,' W'):'Keine Daten'));
+    $('tip').style.left=Math.max(0,Math.min(w-$('tip').offsetWidth,x(i)-60))+'px';
+  }
+}
+all('[data-minutes]').forEach(button=>button.onclick=()=>{
+  period=Number(button.dataset.minutes);cursor=null;
+  all('[data-minutes]').forEach(b=>b.setAttribute('aria-pressed',String(button===b)));
+  draw();
+});
+canvas.onpointerdown=canvas.onpointermove=e=>{cursor=e.clientX-canvas.getBoundingClientRect().left;draw()};
+canvas.onpointerleave=canvas.onpointercancel=()=>{cursor=null;draw()};
+window.addEventListener('resize',()=>{cursor=null;draw()});
+
+function list(id,rows) {
+  const box=$(id);
+  rows.forEach(([label,value],i)=>{
+    if(!box.children[i]){
+      const cell=document.createElement('div');
+      cell.append(document.createElement('dt'),document.createElement('dd'));
+      box.append(cell);
+    }
+    const cell=box.children[i];
+    cell.firstChild.textContent=label;
+    cell.lastChild.textContent=value??'--';
+  });
+}
+function measure(el,value,seconds,limit) {
+  el.textContent=value;
+  el.title=valid(seconds)?'Letzter HA-Wert vor '+age(seconds):'Kein Messwert';
+  el.classList.toggle('aged',valid(seconds)&&seconds>limit);
+}
+function link(id,state,label) {
+  $(id+'-dot').className='dot '+state;
+  text(id+'-status',label);
+}
+function output(m,d) {
+  if(!m.mqtt_enabled)return ['', 'Nicht eingerichtet'];
+  if(!m.mqtt_connected)return ['bad','Broker getrennt'];
+  if(!m.measurements_ready)return ['warn','Warte auf Leistung'];
+  if(!d.rpc_ntf&&!d.status_ntf)return ['warn','Ausgabe deaktiviert'];
+  if(d.rpc_ntf&&!d.clock_valid&&!d.status_ntf)return ['warn','Warte auf Uhrzeit'];
+  if(d.power_queue_failed)return ['bad','Sendefehler'];
+  if(!valid(d.power_queue_age_s))return ['warn','Warte auf Ausgabe'];
+  if(d.power_queue_age_s>Math.max(5,3*d.publish_interval_ms/1000))return ['warn','Pause · '+age(d.power_queue_age_s)];
+  return [m.measurement_stale?'warn':'ok','Eingereiht vor '+age(d.power_queue_age_s)];
+}
+let paused=false, traceVersion='', fetchingTrace=false;
+function setPause(value) {
+  paused=value;
+  $('pause').setAttribute('aria-pressed',String(value));
+  $('pause').querySelector('span').textContent=value?'Fortsetzen':'Pause';
+  arrow($('pause').firstElementChild,value?'Play':'Pause');
+}
+function clearTraffic(note) {
+  traceVersion='';
+  $('traffic').replaceChildren();text('traffic-count','');
+  $('traffic-empty').hidden=false;text('traffic-empty',note);
+}
+function displayTraffic(log) {
+  const version=log.boot_id+':'+log.messages[0]?.seq;
+  if(version===traceVersion)return;
+  traceVersion=version;
+  const fragments=document.createDocumentFragment();
+  for(const entry of log.messages){
+    const row=document.createElement('details'), summary=document.createElement('summary');
+    const when=entry.ts?entry.ts*1000:Date.now()-(log.uptime_s-entry.uptime_s)*1000;
+    const incoming=entry.dir==='rx', failed=!incoming&&!entry.queued;
+    const add=(tag,label,style='')=>{
+      const el=document.createElement(tag);el.className=style;el.textContent=label;summary.append(el);
+    };
+    add('time',new Date(when).toLocaleTimeString('de-AT'));
+    add('strong',incoming?'↙ RX':failed?'TX !':'↗ TX',incoming?'warn':failed?'bad':'ok');
+    add('code',entry.topic);
+    const data=entry.data||{};
+    add('strong',entry.method||entry.component||'Nachricht');
+    const label=entry.error?'Fehler '+entry.error:failed?'Sendefehler':
+      valid(data.total_act_power)?num(data.total_act_power,0,' W'):
+      valid(data.total_act)?kwh(data.total_act)+' kWh':num(entry.bytes,0,' B');
+    add('span',label,failed||entry.error?'bad':'');
+    const content=document.createElement('div'), info=document.createElement('small'), pre=document.createElement('pre');
+    info.textContent=(incoming?'Empfangen':failed?'Nicht eingereiht':'Lokal eingereiht')+' · '+num(entry.bytes,0,' Byte')+' · Nr. '+entry.seq;
+    const payload={method:entry.method,component:entry.component,error:entry.error||undefined};
+    if(entry.data)payload.fields=entry.data;
+    pre.textContent=JSON.stringify(payload,null,2);
+    content.append(info,pre);row.append(summary,content);
+    row.ontoggle=()=>{if(row.open)setPause(true)};
+    fragments.append(row);
+  }
+  $('traffic').replaceChildren(fragments);
+  text('traffic-count',log.messages.length+' / 10');
+  $('traffic-empty').hidden=log.messages.length>0;
+  text('traffic-empty',last?.mqtt_enabled?'Noch keine Nachrichten empfangen oder gesendet.':'MQTT ist nicht eingerichtet.');
+}
+async function loadTraffic(){
+  if(fetchingTrace||document.hidden||$('diagnostics').hidden||paused||offline)return;
+  fetchingTrace=true;
+  try{
+    const log=await json('mqtt');
+    if(!paused&&!offline&&log.boot_id===last.boot_id)displayTraffic(log);
+  }catch{if(!paused)clearTraffic('MQTT-Verlauf derzeit nicht erreichbar.')}
+  finally{fetchingTrace=false}
+}
+$('pause').onclick=()=>{
+  setPause(!paused);
+  if(!paused){traceVersion='';loadTraffic()}
+};
+
+function diagnostics(m,d){
+  const missing=[], old=[];
+  const check=(key,value,seconds,monitor=true)=>{
+    if(!valid(value))missing.push(key);
+    else if(monitor&&valid(seconds)&&seconds>m.stale_after_s)old.push(key);
+  };
+  check('Netzleistung',m.power,m.power_age_s);
+  if(m.frequency_configured)check('Frequenz',m.frequency,m.frequency_age_s);
+  check('Bezug',m.import_wh,null,false);check('Einspeisung',m.export_wh,null,false);
+  const fields={power:'Leistung',voltage:'Spannung',current:'Strom',pf:'Faktor',import_wh:'Bezug',export_wh:'Einspeisung'};
+  m.phases.forEach((phase,i)=>Object.entries(fields).forEach(([k,label])=>{
+    check('L'+(i+1)+' '+label,phase[k],phase[k+'_age_s'],!k.endsWith('_wh'));
+  }));
+  list('readings',[
+    ['Home Assistant',m.ha_connected?'Verbunden':'Getrennt'],
+    ['Letzte Netzleistung',age(m.power_age_s)],['Datenpunkte',((m.frequency_configured?22:21)-missing.length)+' von '+(m.frequency_configured?22:21)],
+    ['Warnschwelle',age(m.stale_after_s)],['Bei alter Netzleistung',d.pause_on_stale?'Ausgabe pausieren':'Warnen'],
+    ['Zeit von HA',d.clock_valid?'Synchronisiert':'Ausstehend']
+  ]);
+  text('missing',[missing.length?'Fehlend: '+missing.join(', ')+'.':'',old.length?'Länger unverändert: '+old.join(', ')+'.':''].filter(Boolean).join(' '));
+  const mode=flag=>flag?'Aktiv':'Aus';
+  const record=(n,f)=>num(n)+' eingereiht · '+num(f)+' Fehler';
+  list('queue',[
+    ['Broker',$('mqtt-status').textContent],['Leistung',$('send-status').textContent],['Sendeintervall',num(d.publish_interval_ms/1000,1,' s')],
+    ['NotifyStatus · '+mode(d.rpc_ntf),record(d.notification_publish_successes,d.notification_publish_failures)],
+    ['Komponenten · '+mode(d.status_ntf),record(d.status_publish_successes,d.status_publish_failures)],
+    ['RPC / Steuerbefehle',num(d.mqtt_rpc_received)+' / '+num(d.mqtt_control_received)],
+    ['Verbindungen',num(d.broker_connections)],['Ankündigungen',num(d.announce_publish_successes)],['Letztes Statuspaar',age(d.status_queue_age_s)]
+  ]);
+  list('system',[
+    ['Firmware',m.firmware],['Laufzeit',age(m.uptime_s)],['Letzter Neustart',m.reset_reason],
+    ['Freier Speicher',num(d.free_heap/1024,0,' KiB')],['Minimum',num(d.min_free_heap/1024,0,' KiB')],['WLAN-Signal',num(m.wifi_rssi,0,' dBm')]
+  ]);
+  list('identity',[
+    ['Gerätekennung',m.id],['WLAN-Adresse',m.wifi_ip],['MQTT-Broker',m.mqtt_server||'Nicht eingerichtet']
+  ]);
+}
+const pairing=m=>m.pairing_active?m.pairing_ssid+' · '+Math.floor(m.pairing_remaining_s/60)+':'+String(m.pairing_remaining_s%60).padStart(2,'0')+' min':'';
+function controls(){
+  const blocked=offline||busy||!!pending;
+  for(const id of ['pairing-button','reset-button','reboot-button','copy'])$(id).disabled=blocked;
+  $('pairing-button').querySelector('span').textContent=last?.pairing_active?'Pairing beenden':'Pairing starten';
+}
+function render(m) {
+  const d=m.diagnostic;
+  last=m;offline=false;
+  const p=m.power, stale=valid(p)&&m.measurement_stale, ready=m.measurements_ready&&valid(p);
+  const issue=!m.ha_connected?'Home Assistant ist getrennt. Es werden keine aktuellen Messwerte gesendet.':
+    !valid(p)?'Home Assistant ist verbunden. Warte auf die erste Netzleistung.':
+    stale?'Seit '+age(m.power_age_s)+' kein neuer Leistungswert. '+(d.pause_on_stale?'Ausgabe pausiert.':'Letzten Messwert prüfen.'):
+    m.mqtt_enabled&&!m.mqtt_connected?'Der MQTT-Broker ist nicht verbunden. Messwerte sind nur lokal verfügbar.':
+    d.power_queue_failed?'MQTT konnte die Leistung nicht einreihen. Weitere Details unter Diagnose.':'';
+  $('notice').hidden=!issue;$('notice').classList.remove('error');text('message',issue);
+  $('sync-dot').className='dot '+(issue?'warn':'ok');text('sync-text',!ready||stale?'Prüfen':'Live');
+  text('updated',new Date().toLocaleTimeString('de-AT'));
+  const kw=Math.abs(p)>=1000;
+  measure($('total-power'),valid(p)?num(Math.abs(p)/(kw?1000:1),kw?2:0):'--',m.power_age_s,m.stale_after_s);
+  text('total-power-unit',kw?'kW':'W');
+  text('source-age',valid(m.power_age_s)?'vor '+age(m.power_age_s):'');
+  const direction=ready&&!stale?side(p):'';
+  $('flow').dataset.side=$('direction').dataset.side=direction;
+  arrow($('flow-icon'),direction==='in'?'ArrowDownLeft':direction?'ArrowUpRight':'');
+  text('flow-label',!valid(p)?'Keine Netzleistung':stale?'Letzter Messwert':p>0?'Netzbezug':p<0?'Einspeisung':'Ausgeglichen');
+  measure($('import-energy'),kwh(m.import_wh),m.import_age_s,Infinity);
+  measure($('export-energy'),kwh(m.export_wh),m.export_age_s,Infinity);
+  $('frequency').parentNode.hidden=!m.frequency_configured;
+  measure($('frequency'),num(m.frequency,2,' Hz'),m.frequency_age_s,m.stale_after_s);
+  const max=Math.max(1,...m.phases.map(x=>valid(x.power)?Math.abs(x.power):0));
+  const complete=m.phases.every(x=>valid(x.power));
+  const delta=ready&&complete?m.phases.reduce((sum,x)=>sum+x.power,0)-p:null;
+  text('difference',valid(delta)?'Phasensumme: '+num(p+delta,0,' W'):'Phasen unvollständig');
+  $('difference').classList.toggle('warn',valid(delta)&&Math.abs(delta)>Math.max(100,Math.abs(p)*.1));
+  phases.forEach((block,i)=>{
+    const phase=m.phases[i], value=phase.power, dir=side(value);
+    const field=(sel,v,seconds,limit=m.stale_after_s)=>measure(block.querySelector(sel),v,seconds,limit);
+    field('.p',num(value),phase.power_age_s);
+    field('.v',num(phase.voltage,1,' V'),phase.voltage_age_s);
+    field('.c',num(phase.current,2,' A'),phase.current_age_s);
+    field('.pf',num(phase.pf,2),phase.pf_age_s);
+    field('.import',valid(phase.import_wh)?num(phase.import_wh/1000,2,' kWh'):'--',phase.import_age_s,Infinity);
+    field('.export',valid(phase.export_wh)?num(phase.export_wh/1000,2,' kWh'):'--',phase.export_age_s,Infinity);
+    const bar=block.querySelector('.balance span'), sign=block.querySelector('.sign');
+    bar.dataset.side=sign.dataset.side=dir;
+    arrow(sign,dir==='in'?'ArrowDownLeft':dir?'ArrowUpRight':'');
+    const extent=dir?Math.abs(value)/max*50:0;
+    bar.style.width=extent+'%';bar.style.left=(dir==='out'?50-extent:50)+'%';
+  });
+  link('ha',!m.ha_connected?'bad':ready&&!stale?'ok':'warn',!m.ha_connected?'Getrennt':stale?'Wert unverändert':ready?'Verbunden':'Warte auf Daten');
+  link('wifi',m.wifi_connected?'ok':'bad',m.wifi_connected?num(m.wifi_rssi,0,' dBm'):'Getrennt');
+  link('mqtt',!m.mqtt_enabled?'':m.mqtt_connected?'ok':'bad',!m.mqtt_enabled?'Nicht eingerichtet':m.mqtt_connected?'Verbunden':'Getrennt');
+  link('send',...output(m,d));
+  text('firmware','ESP32 · '+m.firmware);text('uptime','Laufzeit '+age(m.uptime_s));
+  $('pairing-bar').hidden=!m.pairing_active;
+  text('pair-state',(d.ap_running?'Pairing aktiv · ':'Pairing angefordert · ')+pairing(m));
+  text('pairing-status',m.pairing_active?pairing(m)+' · '+(d.ap_running?num(d.ap_clients)+' Geräte verbunden':'WLAN startet'):'Temporäres, offenes WLAN für die Einrichtung.');
+  diagnostics(m,d);controls();
+}
+
+function disconnected(){
+  offline=true;controls();
+  $('notice').hidden=false;$('notice').classList.add('error');
+  text('message',pending==='reboot'?'Emulator startet neu.':'Emulator nicht erreichbar. Verbindungen und Messwerte sind unbekannt.');
+  $('sync-dot').className='dot bad';text('sync-text','Offline');
+  $('flow').dataset.side=$('direction').dataset.side='';
+  arrow($('flow-icon'),'');text('flow-label','Keine Verbindung');
+  for(const id of ['total-power','import-energy','export-energy','frequency','source-age','difference','uptime'])text(id,'--');
+  for(const id of ['ha','wifi','mqtt','send'])link(id,'','Unbekannt');
+  $('pairing-bar').hidden=true;text('pairing-status','Status unbekannt');
+  phases.forEach(block=>{
+    block.querySelectorAll('dd,.p').forEach(el=>{el.textContent='--';el.removeAttribute('title')});
+    block.querySelector('.balance span').style.width=0;
+    block.querySelector('.sign').hidden=true;
+  });
+  for(const id of ['readings','queue','system','identity'])$(id).replaceChildren();
+  $('report').hidden=true;
+  trace=null;draw();
+  if(!paused)clearTraffic('Emulator nicht erreichbar.');
+}
+$('copy').onclick=async()=>{
+  if(offline)return;
+  // Only short, locally formatted numeric/status fields. No raw RPC calls or identity.
+  const safe=['readings','queue','system'].flatMap(id=>[...$(id).children].map(el=>el.firstChild.textContent+': '+el.lastChild.textContent));
+  const result=['Shelly Pro 3EM Emulator',...safe,$('missing').textContent].join('\n');
+  try{
+    await navigator.clipboard.writeText(result);
+    text('copy-note','Bericht kopiert.');$('report').hidden=true;
+  }catch{
+    $('report').value=result;$('report').hidden=false;$('report').select();
+    text('copy-note','Bericht zum Kopieren markiert.');
+  }
+};
+const actions={
+  pair:['Pairing starten','Der offene Hotspot bleibt höchstens zehn Minuten aktiv.','pairing'],
+  stop:['Pairing beenden','Schließt den Hotspot. Die MQTT-Einstellungen bleiben erhalten.','pairing'],
+  reboot:['Neustarten','Während des Neustarts liefert der ESP32 kurz keine Messwerte.','reboot'],
+  'factory-reset':['MQTT zurücksetzen','Löscht die MQTT-Einstellungen und öffnet den Pairing-Hotspot.','factory-reset']
+};
+function ask(action){
+  if(offline||busy||pending)return;
+  requestAction=action;
+  const [title,desc]=actions[action], reset=action==='factory-reset';
+  text('action-title',title);text('submit',title);text('action-desc',desc);
+  $('submit').className='btn '+(reset?'danger':'primary');
+  $('confirm-block').hidden=!reset;
+  $('action-form').reset();text('key-error','');text('action-note','');
+  $('access').showModal();$('key').focus();
+}
+$('pairing-button').onclick=()=>ask(last.pairing_active?'stop':'pair');
+$('reboot-button').onclick=()=>ask('reboot');
+$('reset-button').onclick=()=>ask('factory-reset');
+$('cancel').onclick=()=>$('access').close();
+$('access').oncancel=e=>{if(busy)e.preventDefault()};
+$('access').onclose=()=>$('action-form').reset();
+
+async function json(path,options={}){
+  const ctrl=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),4500);
+  try{
+    const reply=await fetch('/emu/'+path,{cache:'no-store',signal:ctrl.signal,...options});
+    if(!reply.ok)throw Error(String(reply.status));
+    return await reply.json();
+  }finally{clearTimeout(timeout)}
+}
+$('action-form').onsubmit=async e=>{
+  e.preventDefault();
+  if(busy||offline||pending)return;
+  const action=requestAction, reset=action==='factory-reset';
+  if(reset&&$('confirm').value!=='RESET'){text('key-error','Bitte RESET eingeben.');return}
+  busy=true;controls();$('submit').disabled=$('cancel').disabled=true;
+  const headers={'X-Emulator-Key':$('key').value,'X-Emulator-Action':action};
+  $('key').value='';text('key-error','');
+  if(reset)headers['Content-Type']='application/json';
+  try{
+    const result=await json(actions[action][2],{method:'POST',headers,body:reset?'{"confirm":"RESET"}':undefined});
+    if(result.accepted!==true)throw Error('rejected');
+    pending=action;actionStarted=Date.now();
+    $('access').close();text('action-note','Anfrage angenommen. Warte auf Bestätigung ...');
+  }catch(err){
+    text('key-error',err.message==='403'?'Aktionsschlüssel abgelehnt.':'Antwort fehlt. Bitte Gerätestatus prüfen.');
+    $('key').focus();
+  }finally{
+    busy=false;$('submit').disabled=$('cancel').disabled=false;
+    controls();schedule(800);
+  }
+};
+function checkAction(m) {
+  if(!pending)return;
+  const finished=pending==='reboot'?last&&m.boot_id!==last.boot_id:
+    pending==='pair'?m.pairing_active&&m.diagnostic.ap_running:
+    pending==='stop'?!m.pairing_active&&!m.diagnostic.ap_running:
+    !m.mqtt_enabled&&m.pairing_active&&m.diagnostic.ap_running;
+  if(finished||Date.now()-actionStarted>30000){
+    text('action-note',finished?'Vom Gerät bestätigt.':'Keine Bestätigung erhalten. Bitte Zustand prüfen.');
+    pending='';
+  }
+}
+let timer, loading=false, failures=0, nextHistory=0;
+function schedule(delay){
+  clearTimeout(timer);
+  if(!document.hidden)timer=setTimeout(poll,delay);
+}
+async function poll(){
+  if(loading||document.hidden)return;
+  loading=true;
+  try{
+    const m=await json('status');
+    if(!Array.isArray(m.phases)||m.phases.length!==3||!m.diagnostic)throw Error('status');
+    if(last&&m.boot_id!==last.boot_id){trace=null;nextHistory=0;setPause(false);clearTraffic('Warte auf Nachrichten')}
+    checkAction(m);render(m);failures=0;
+    if(!$('diagnostics').hidden)loadTraffic();
+    if(!document.hidden&&!$('overview').hidden&&Date.now()>=nextHistory){
+      try{
+        const h=await json('history');
+        if(h.boot_id!==m.boot_id||!Array.isArray(h.values)||h.values.length>361||h.step_s!==5)throw Error('trace');
+        trace={...h,wall:Date.now()-1000*(h.uptime_s-h.end_s)};
+        nextHistory=Date.now()+4500;
+      }catch{trace=null}
+      draw();
+    }
+  }catch{
+    failures++;disconnected();
+  }finally{
+    loading=false;schedule(pending?1200:failures?Math.min(15000,2000*failures):2000);
+  }
+}
+document.addEventListener('visibilitychange',()=>{
+  clearTimeout(timer);
+  if(document.hidden){$('action-form').reset();return}
+  nextHistory=0;schedule(0);
+});
+poll();
+</script>
+</body>
+</html>

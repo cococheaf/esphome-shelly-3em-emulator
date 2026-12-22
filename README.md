@@ -1,43 +1,73 @@
 # ESPHome Shelly Pro 3EM Emulator
 
-ESPHome firmware for an ESP32-WROOM-32 DevKit that presents Home Assistant meter values through a Shelly Pro 3EM-compatible local API and MQTT interface. SunEnergyXT onboarding was verified on the target ESP32 with an iPhone. This repository supports **ESP32 only**.
+An **ESP32-WROOM-32 DevKit** running ESPHome, using Home Assistant meter states as the source for a Shelly Pro 3EM Gen2-compatible RPC and MQTT interface. Designed for SunEnergyXT. This is not Shelly firmware, a physical meter, or a billing or safety device.
 
-Version 1.1.0 adds source-update age, a browser-only power chart, diagnostics, and a separate key for web actions to the tested onboarding and live meter path. It is not original Shelly firmware and does not implement Shelly Cloud, calibration, historical EMData records, or every RPC method. Do not use it for billing or safety-critical control.
+**v1.2.0-beta.1** · [Installation und Updates auf Deutsch](FLASHEN.md) · [ESPHome configuration](shelly-pro-3em-esp32.yaml)
 
-## Install
+## Install or upgrade
 
-Use [`shelly-pro-3em-esp32.yaml`](shelly-pro-3em-esp32.yaml) in the Home Assistant ESPHome Device Builder. The file loads the custom component from this repository's `main` branch. Set the Wi-Fi, ESPHome API, OTA, and `emulator_action_key` secrets in your local `/config/esphome/secrets.yaml`; use a unique random 20-96 character action key. Never commit credentials or a firmware binary built with them. See [`FLASHEN.md`](FLASHEN.md) for flashing and pairing steps.
+1. Open the ESPHome Device Builder in Home Assistant. For a new node, use the example YAML and [secret names](secrets.yaml.example). For an existing node, back up your YAML and keep the node name, Wi-Fi, network settings, API encryption key, OTA settings and sensor mappings. Do not copy example credentials onto a running device.
+2. The YAML references a tagged external component. Leave the tag fixed when updating ESPHome; change the reference explicitly to upgrade the emulator. No web server, Node.js or external assets are required on HA. For a fully local build, put the entire `components/shelly_pro_3em_emu` directory next to the YAML under `components/` and set `component_source: components`.
+3. Validate, compile, then use USB for a new board or **Install → Wirelessly** for an existing ESPHome node. The same API and MQTT preference layout are used as in 1.1.0; a normal OTA update does not require pairing again. Do not erase flash or change the partition layout.
+4. Open `http://<device-address>/`. Verify signs and units against the physical meter before using this for control.
 
-The public YAML uses DHCP. Assign a fixed address in your router or configure `wifi.manual_ip` only in your private ESPHome copy. The SolarEdge entity IDs are examples; change the mappings for your Home Assistant installation.
+The embedded page is compressed once at ESPHome code generation and sent from flash by the ESP32 on port 80. The browser renders the graphs and controls. The desktop, tablet and phone layouts include light and dark modes. Only the theme choice is kept in browser storage.
 
-## Meter data
+## Data path
 
-The ESP32 receives HA states over the ESPHome native API; it does not poll HA. Missing measurements are returned as JSON `null`, never invented. The example maps:
+HA pushes states through the [ESPHome native API](https://esphome.io/components/sensor/homeassistant/). The example maps SolarEdge meter values as follows:
 
-| Shelly value | Home Assistant source |
+| Value | Mapping |
 | --- | --- |
-| Total signed power | `sensor.solaredge_modbuszahler_ac_power_inverted` |
-| Phase voltage and current | SolarEdge Modbus meter A/B/C voltage and current sensors |
-| Phase signed power | SolarEdge A/B/C power sensors, sign inverted for Shelly |
-| Phase power factor | SolarEdge A/B/C power-factor sensors, divided by 100 |
-| Total and phase import/export | SolarEdge kWh counters, converted to Wh |
+| Signed total power | Already inverted HA total, positive import / negative export (W) |
+| Phase power | A/B/C power, each multiplied by -1 for this meter |
+| Voltage, current | A/B/C V and A |
+| Power factor | A/B/C percentages divided by 100 |
+| Frequency (optional) | One grid frequency in Hz for all phases. Omit the sensor and `frequency:` if unavailable. |
+| Energy | HA cumulative kWh counters multiplied by 1000 for Shelly Wh |
 
-Check the exact mappings in the YAML before flashing. The web page at `http://<device-ip>/` is explicitly labeled as a Shelly Pro 3EM emulator and shows HA, Wi-Fi, MQTT, meter status, a browser-only 30-minute power trace, and an expandable diagnosis; `/emu/status` provides the JSON diagnostic view. The local Shelly-compatible endpoints include `/shelly`, `/rpc`, `/rpc/EM.GetStatus?id=0`, and `/rpc/EMData.GetStatus?id=0`.
+Missing readings are JSON `null`, never zero. Phase current and apparent power are summed only when all required inputs are available. The HA total is authoritative. When the API subscription drops the emulator discards the old samples and waits for a new total. It does not maintain independent energy counters.
 
-Each imported sensor's age since its last HA update is shown in `/emu/status` and as a tooltip on the web page. `stale_after` (default 5 minutes, allowed 30 seconds to 60 minutes) marks power measurements that have not changed recently; a constant healthy reading can therefore be marked as unchanged. This is a display warning, not proof that the source is offline, and it does not interrupt MQTT publishing. The HA connection check still prevents publishing after the API disconnects. Cumulative energy counters are not marked stale merely because they stay unchanged.
+`stale_after` is the maximum time since the last HA power update (default 5 minutes, range 30 seconds to 60 minutes). A constant value need not generate another HA event. By default unchanged power shows a warning but continues to publish, as in 1.1.0. With `pause_on_stale: true`, old total power pauses periodic meter messages and suppresses active power in RPC status until a fresh total arrives. This cannot tell a downstream controller to discard its own cache.
 
-## SunEnergyXT and MQTT
+## Web and diagnostics
 
-Pairing starts a temporary `ShellyPro3EM-<MAC>` access point while the ESP32 remains on its existing Wi-Fi. Start it with the HA **Shelly Pairing starten** button or the web page, connect the iPhone to that access point, then continue in SunEnergyXT. The app configures MQTT through `MQTT.SetConfig`; broker settings persist across OTA updates.
+| Path | Purpose |
+| --- | --- |
+| `/` | German dashboard, phase comparison, local diagnostics and device controls |
+| `/emu/status` | Readiness, ages, connection state, clock, heap and queue counters |
+| `/emu/history` | Signed power measured every 5 s; up to 30 minutes, with gaps for missing or stale power |
+| `/emu/mqtt` | Ten most recent application-level MQTT messages or failed publication attempts, newest first |
+| `/shelly`, `/rpc` | Device identity and Shelly-style RPC via HTTP or WebSocket |
+| `/rpc/EM.GetStatus?id=0`, `/rpc/EMData.GetStatus?id=0` | [Instantaneous readings](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/EM/) and counters |
 
-The emulator supports the Shelly MQTT RPC request/response channel, `announce` and `status_update` control commands, and QoS 1 `NotifyStatus` on `<topic_prefix>/events/rpc`. Power is published at `meter_publish_interval` (default 1 second, configurable from 1 to 60 seconds); energy counters are published every 60 seconds. Complete component status topics are sent only when `status_ntf` is enabled. HA time supplies the notification timestamp.
+**Diagnose → MQTT-Verkehr** shows received RPC and control messages, outgoing replies, announcements, status and notifications. Open a row to pause scrolling and inspect safe fields. **Fortsetzen** fetches the latest ten again. `~` replaces the device prefix and `<client>` replaces reply destinations. A field allowlist excludes credentials, raw RPC parameters and unrecognized payloads. This is not a packet capture: MQTT handshakes, keepalives, automatic birth/will and broker acknowledgements are not shown. TX means queued locally, not confirmed by SunEnergyXT.
 
-The HA **Shelly Werkseinstellungen (2x druecken)** button or confirmed web reset clears only the emulated broker settings and reopens pairing. It does not erase ESPHome Wi-Fi, API credentials, firmware, or sensor mappings. Do not reset an already paired device unless you intend to pair it again.
+Both histories are fixed-size RAM buffers. They survive browser refresh, not an ESP restart. The diagnostic report excludes identity, addresses and message bodies. The live status endpoint itself contains local network information; do not post its raw response publicly.
 
-The HA **Shelly Emulator Neustart** button and the web page's confirmed **Neustarten** button reboot the ESP32 without clearing its saved broker settings.
+## Pairing and MQTT
 
-## Security and diagnostics
+Use **Shelly Pairing starten** in HA or **Gerät** on the web page. Connect the phone to the temporary open `ShellyPro3EM-<MAC>` access point, then continue setup in SunEnergyXT. Keep the ESP32 on the target Wi-Fi. End pairing in HA or on the page after setup; otherwise the hotspot expires after ten minutes.
 
-The `/emu/pairing`, `/emu/reboot`, and `/emu/factory-reset` web actions require the configured action key. The page prompts for it on first use and keeps it only in that browser tab's memory. This protects those emulator-specific actions from accidental local use, but HTTP is unencrypted and the Shelly-compatible RPC API and temporary pairing AP remain unauthenticated for app compatibility. Keep the ESP32 on a trusted network and close pairing after use. MQTT credentials supplied by the app are stored on the device; the MQTT transport used here is unencrypted. Firmware images compiled with your HA secrets must stay private.
+The [MQTT interface](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Mqtt/) supports RPC, `announce`, `status_update`, and QoS 1 `NotifyStatus` on `<prefix>/events/rpc`. When `rpc_ntf` is enabled it needs valid HA time. Power cadence is set by `meter_publish_interval` (1–60 s), not HA polling; energy notifications are scheduled every 60 s. Component status topics are independent and require `status_ntf` for periodic output. The example uses [`topic_prefix: null`](https://esphome.io/components/mqtt/) to keep automatic ESPHome entities and controls off the app broker. Explicit Shelly topics remain enabled.
 
-The release YAML uses `logger.level: INFO`. Set `WARN` or `DEBUG` temporarily to trace RPC method names and redacted payloads in ESPHome logs, then restore `INFO`. `/emu/status` reports connection state and publish queue counters; a queued MQTT message alone does not prove that a remote service accepted it.
+- The web page requires the separate `emulator_action_key` for pairing, reboot and reset. It is not the OTA password or API encryption key. The key is cleared after submission. Reset additionally requires typing `RESET`, or pressing the HA reset button twice within ten seconds. Reset removes the broker settings and opens pairing. Reboot preserves settings.
+- Configuration writes, Wi-Fi scanning and Shelly RPC reboot are allowed only over local HTTP/WS during active pairing, never through MQTT. The open pairing window is not authenticated. HTTP and broker traffic are unencrypted. Use only a trusted network; do not expose this service to the internet.
+- Default logging is INFO. WARN or DEBUG trace RPC and redact string values and configuration inputs. Never publish personal YAML, logs, secrets or firmware. Shelly Cloud, calibration, billing data archives and some Shelly methods are not emulated.
+
+## Development
+
+ESPHome 2026.11.0 and 2026.12.2 were used for test builds. With private test secrets outside source control, override the component source to test the full example locally:
+
+```sh
+esphome compile tests/compile.yaml
+esphome -s component_source components compile shelly-pro-3em-esp32.yaml
+c++ -std=c++17 -Icomponents/shelly_pro_3em_emu tests/component.test.cpp -o /tmp/emu-test
+/tmp/emu-test
+c++ -std=c++17 -Icomponents/shelly_pro_3em_emu -I/path/to/ArduinoJson/src tests/trace.test.cpp -o /tmp/trace-test
+/tmp/trace-test
+node tests/web-ui.test.cjs
+node tests/preview.cjs /tmp/preview.html
+```
+
+The optional UI tests use Playwright with Chromium and WebKit. The standalone preview uses synthetic data and cannot send commands. Neither is needed to compile or update the ESP32. Never flash the compile fixture.

@@ -1,5 +1,7 @@
 substitutions:
-  device_name: shellypro3ememu-b90b00
+  # For OTA keep your existing node name and private Wi-Fi settings.
+  device_name: shellypro3ememu
+  component_source: github://cococheaf/esphome-shelly-3em-emulator@v1.2.0-beta.1
   meter_publish_interval: 1s
 
 esphome:
@@ -8,9 +10,9 @@ esphome:
   friendly_name: Shelly Pro 3EM Emulator
 
 external_components:
-  - source: github://cococheaf/esphome-shelly-3em-emulator@main
+  - source: ${component_source}
     components: [shelly_pro_3em_emu]
-    refresh: always
+    refresh: never
 
 esp32:
   board: esp32dev
@@ -60,6 +62,8 @@ mqtt:
   enable_on_boot: false
   discovery: false
   discover_ip: false
+  # No automatic ESPHome button/state topics on the app's MQTT broker.
+  topic_prefix: null
   reboot_timeout: 0s
   log_topic: null
   birth_message:
@@ -70,6 +74,10 @@ sensor:
   - platform: homeassistant
     id: grid_power
     entity_id: sensor.solaredge_modbuszahler_ac_power_inverted
+    internal: true
+  - platform: homeassistant
+    id: grid_frequency
+    entity_id: sensor.solaredge_modbuszahler_ac_frequency
     internal: true
   - platform: homeassistant
     id: grid_import_wh
@@ -185,8 +193,11 @@ shelly_pro_3em_emu:
   time_id: ha_clock
   publish_interval: ${meter_publish_interval}
   stale_after: 5min
+  # HA may not send another state when a reading stays constant.
+  pause_on_stale: false
   action_key: !secret emulator_action_key
   total_power: grid_power
+  frequency: grid_frequency
   import_energy: grid_import_wh
   export_energy: grid_export_wh
   phases:
@@ -219,6 +230,12 @@ button:
     icon: mdi:access-point
     on_press:
       - lambda: id(shelly_emulator).start_pairing();
+  - platform: template
+    name: "Shelly Pairing beenden"
+    icon: mdi:access-point-off
+    entity_category: config
+    on_press:
+      - lambda: id(shelly_emulator).stop_pairing();
   - platform: template
     name: "Shelly Werkseinstellungen (2x drücken)"
     icon: mdi:restore
