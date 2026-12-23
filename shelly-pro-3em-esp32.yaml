@@ -1,7 +1,7 @@
 substitutions:
   # For OTA keep your existing node name and private Wi-Fi settings.
   device_name: shellypro3ememu
-  component_source: github://cococheaf/esphome-shelly-3em-emulator@v1.2.0
+  component_source: github://cococheaf/esphome-shelly-3em-emulator@v1.2.1
   meter_publish_interval: 1s
 
 esphome:
@@ -190,6 +190,8 @@ sensor:
 
 shelly_pro_3em_emu:
   id: shelly_emulator
+  # Optional: trusted local HA origin for a Webpage dashboard (no path).
+  # web_frame_origin: "http://homeassistant.local:8123"
   time_id: ha_clock
   publish_interval: ${meter_publish_interval}
   stale_after: 5min

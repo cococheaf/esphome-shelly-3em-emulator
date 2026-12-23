@@ -126,6 +126,48 @@ async function overview(browser, viewport) {
   } finally {await page.close()}
 }
 
+async function embedding(browser) {
+  const home = 'http://192.0.2.18:8123';
+  const device = 'http://192.0.2.19';
+  const policy = { 'Content-Security-Policy': "frame-ancestors 'self' " + home };
+  for (const [parent, headers, allowed] of [
+    [home, policy, true],
+    ['http://192.0.2.18:8124', policy, false],
+    ['http://192.0.2.20:8123', policy, false],
+    [home, { 'X-Frame-Options': 'SAMEORIGIN' }, false],
+  ]) {
+    const page = await browser.newPage({ viewport: { width: 1080, height: 810 } });
+    const meter = example();
+    let documentRequested = false, meterRequested = false;
+    try {
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin === parent) return route.fulfill({
+          contentType: 'text/html',
+          body: `<iframe sandbox="allow-scripts allow-same-origin allow-forms" src="${device}/"></iframe>`,
+        });
+        if (url.origin !== device) return route.abort();
+        if (url.pathname === '/') {
+          documentRequested = true;
+          return route.fulfill({ contentType: 'text/html', headers, body: html });
+        }
+        if (url.pathname === '/emu/status') {
+          meterRequested = true;
+          return route.fulfill({ json: meter.status });
+        }
+        if (url.pathname === '/emu/history') return route.fulfill({ json: meter.history });
+        return route.abort();
+      });
+      await page.goto(parent + '/dashboard');
+      assert.equal(documentRequested, true);
+      const frame = page.frameLocator('iframe');
+      if (allowed) await frame.getByText('Live', { exact: true }).waitFor({ timeout: 5000 });
+      assert.equal(await frame.locator('#sync-text').count(), allowed ? 1 : 0);
+      assert.equal(meterRequested, allowed, parent);
+    } finally { await page.close(); }
+  }
+}
+
 async function scenarios(browser) {
   const {page,state}=await setup(browser,{width:390,height:844});
   const m=state.status;
@@ -203,6 +245,8 @@ async function scenarios(browser) {
   for (const engine of [chromium,webkit]){
     const browser=await engine.launch({headless:true});
     try{
+      await embedding(browser);
+      console.log(engine.name(),'iframe allowlist and default protection OK');
       for (const viewport of devices) {
         await overview(browser,viewport);
         console.log(engine.name(),viewport.width,'OK');

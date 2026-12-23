@@ -41,6 +41,7 @@ class ShellyPro3EMEmu : public Component {
     page_ = page;
     page_size_ = size;
   }
+  void set_frame_policy(const char *policy) { frame_policy_ = policy; }
   void set_frequency(sensor::Sensor *sensor) { frequency_ = sensor; }
   void set_pause_on_stale(bool enable) { pause_on_stale_ = enable; }
   void set_total_power(sensor::Sensor *value) { total_power_ = value; }
@@ -126,6 +127,7 @@ class ShellyPro3EMEmu : public Component {
   mqtt::MQTTClientComponent *broker_;
   const uint8_t *page_{nullptr};
   size_t page_size_{0};
+  const char *frame_policy_{nullptr};
   sensor::Sensor *frequency_{nullptr};
   bool pause_on_stale_{false};
   time::RealTimeClock *clock_{nullptr};

@@ -2,7 +2,7 @@
 
 An **ESP32-WROOM-32 DevKit** running ESPHome, using Home Assistant meter states as the source for a Shelly Pro 3EM Gen2-compatible RPC and MQTT interface. Designed for SunEnergyXT. This is not Shelly firmware, a physical meter, or a billing or safety device.
 
-**[v1.2.0](https://github.com/cococheaf/esphome-shelly-3em-emulator/releases/tag/v1.2.0)** · [Installation und Updates auf Deutsch](FLASHEN.md) · [ESPHome configuration](shelly-pro-3em-esp32.yaml)
+**[v1.2.1](https://github.com/cococheaf/esphome-shelly-3em-emulator/releases/tag/v1.2.1)** · [Installation und Updates auf Deutsch](FLASHEN.md) · [ESPHome configuration](shelly-pro-3em-esp32.yaml)
 
 ## Install or upgrade
 
@@ -45,6 +45,18 @@ Missing readings are JSON `null`, never zero. Phase current and apparent power a
 
 Both histories are fixed-size RAM buffers. They survive browser refresh, not an ESP restart. The diagnostic report excludes identity, addresses and message bodies. The live status endpoint itself contains local network information; do not post its raw response publicly.
 
+### Embed the page in local Home Assistant
+
+By default the ESP32 sends `X-Frame-Options: SAMEORIGIN`. To allow one additional trusted origin, add this line **inside the existing** `shelly_pro_3em_emu:` block and update the device via ESPHome:
+
+```yaml
+  web_frame_origin: "http://homeassistant.local:8123"
+```
+
+Use the local Home Assistant address from your browser, including its port but no dashboard path. An IP address and a hostname are different origins. The [Webpage dashboard](https://www.home-assistant.io/dashboards/iframe/) still points to the **ESP32**. Only the HTML page switches to a `Content-Security-Policy: frame-ancestors` allowlist. The action key is still required. Remove the option and update again to restore the default.
+
+This is for a trusted local HTTP network. HTTPS dashboards (including Home Assistant Cloud) cannot embed the ESP32's HTTP page. Do not expose the device to the internet.
+
 ## Pairing and MQTT
 
 Use **Shelly Pairing starten** in HA or **Gerät** on the web page. Connect the phone to the temporary open `ShellyPro3EM-<MAC>` access point, then continue setup in SunEnergyXT. Keep the ESP32 on the target Wi-Fi. End pairing in HA or on the page after setup; otherwise the hotspot expires after ten minutes.
@@ -60,6 +72,7 @@ The [MQTT interface](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServ
 ESPHome 2026.11.0 and 2026.12.2 were used for test builds. With private test secrets outside source control, override the component source to test the full example locally:
 
 ```sh
+python -m unittest discover -s tests -p 'test_*.py'
 esphome compile tests/compile.yaml
 esphome -s component_source components compile shelly-pro-3em-esp32.yaml
 c++ -std=c++17 -Icomponents/shelly_pro_3em_emu tests/component.test.cpp -o /tmp/emu-test

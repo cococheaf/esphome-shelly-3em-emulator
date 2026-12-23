@@ -1,5 +1,6 @@
 import gzip
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -27,9 +28,38 @@ CONF_ACTION_KEY = "action_key"
 CONF_STALE_AFTER = "stale_after"
 CONF_FREQUENCY = "frequency"
 CONF_PAUSE_ON_STALE = "pause_on_stale"
+CONF_WEB_FRAME_ORIGIN = "web_frame_origin"
 
 emu_ns = cg.esphome_ns.namespace("shelly_pro_3em_emu")
 ShellyPro3EMEmu = emu_ns.class_("ShellyPro3EMEmu", cg.Component)
+
+
+def validate_web_frame_origin(value):
+    """Accept one HTTP origin, never an arbitrary CSP source list."""
+    value = cv.string_strict(value)
+    try:
+        parsed = urlsplit(value)
+        host, port = parsed.hostname, parsed.port
+    except ValueError as err:
+        raise cv.Invalid("Invalid Home Assistant origin") from err
+    if not host or not host.isascii() or len(host) > 253:
+        raise cv.Invalid("Expected a hostname or IPv4 address")
+    if host.split(".")[-1].isdigit():
+        cv.ipv4address(host)
+    else:
+        for label in host.split("."):
+            cv.hostname(label)
+            if label.startswith("-") or label.endswith("-"):
+                raise cv.Invalid("Invalid hostname label")
+    # Reconstruct the origin to exclude credentials, paths, wildcards and
+    # whitespace (including control characters stripped by urlsplit).
+    origin = f"http://{host}"
+    if port is not None:
+        origin += f":{cv.port(port)}"
+    if value.lower() not in (origin, origin + "/"):
+        raise cv.Invalid("Use http://host[:port] without a path or credentials")
+    return origin
+
 
 PHASE_SCHEMA = cv.Schema(
     {
@@ -49,6 +79,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_TOTAL_POWER): cv.use_id(sensor.Sensor),
         cv.Optional(CONF_FREQUENCY): cv.use_id(sensor.Sensor),
         cv.Optional(CONF_PAUSE_ON_STALE, default=False): cv.boolean,
+        cv.Optional(CONF_WEB_FRAME_ORIGIN): validate_web_frame_origin,
         cv.Required(CONF_IMPORT_ENERGY): cv.use_id(sensor.Sensor),
         cv.Required(CONF_EXPORT_ENERGY): cv.use_id(sensor.Sensor),
         cv.Required(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
@@ -77,6 +108,9 @@ async def to_code(config):
     page = gzip.compress(Path(__file__).with_name("web_ui.html").read_bytes(), mtime=0)
     asset = cg.shared_progmem_array("shelly_emu_html_gz", cg.uint8, list(page))
     cg.add(var.set_web_ui(asset, len(page)))
+    if CONF_WEB_FRAME_ORIGIN in config:
+        policy = "frame-ancestors 'self' " + config[CONF_WEB_FRAME_ORIGIN]
+        cg.add(var.set_frame_policy(policy))
     cg.add(var.set_total_power(await cg.get_variable(config[CONF_TOTAL_POWER])))
     if CONF_FREQUENCY in config:
         cg.add(var.set_frequency(await cg.get_variable(config[CONF_FREQUENCY])))
